@@ -1,0 +1,20 @@
+task:
+  name: burgers_dimtime
+
+source:
+  config: configs/source_data/burgers.yaml
+  scale1_root: generated/source/burgers_scale1_only
+  full_eval_root: generated/source/burgers_full_eval
+
+outputs:
+  window_scale1_root: generated/time/burgers_scale1
+  window_full_eval_root: generated/time/burgers_full_eval
+  augmented_root: generated/time_aug/burgers_scale1_aug
+
+window:
+  horizons: [1, 2, 4, 8]
+  anchor_stride: 2
+
+augment:
+  materialize: false
+  scales: [1.0, 0.5, 2.0, 4.0]

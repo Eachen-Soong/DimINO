@@ -1,0 +1,20 @@
+task:
+  name: ns_random_force_prepare
+
+source:
+  config: configs/source_data/ns_contextual.yaml
+  scale1_root: _generated/source/ns_random_force_scale1
+  full_eval_root: _generated/source/ns_random_force_scale1
+
+outputs:
+  window_scale1_root: _generated/time/ns_random_force_scale1
+  window_full_eval_root: _generated/time/ns_random_force_scale1
+  augmented_root: _generated/time_aug/ns_random_force_scale1_aug
+
+window:
+  horizons: [1, 2, 4, 8]
+  anchor_stride: 2
+
+augment:
+  materialize: false
+  scales: [1.0, 0.5, 2.0, 4.0]

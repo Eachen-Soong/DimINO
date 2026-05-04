@@ -1,0 +1,34 @@
+task:
+  name: burgers_dimtime_eval
+  dataset:
+    config: configs/source_data/burgers.yaml
+    root: generated/time/burgers_full_eval
+    train_file: train.npz
+    test_file: test.npz
+  model:
+    kind: dimtime
+    name: FNO
+    config:
+      n_modes: 16
+      n_dim: 1
+      raw_in_channels: 1
+      raw_in_consts: 4
+      out_channels: 4
+      hidden_channels: 32
+      lifting_channels: 64
+      projection_channels: 64
+      n_layers: 4
+      pos_encoding: false
+      num_consts: 4
+    dimtime:
+      task_family: burgers
+      field_scale_exponent: -1.0
+      time_scale_exponent: 1.0
+      use_time_input: false
+  optimization:
+    batch_size: 256
+    lr: 1.0e-4
+    epochs: 300
+    weight_decay: 1.0e-6
+  io:
+    output_dir: runs/burgers/dimtime_eval

@@ -1,0 +1,20 @@
+task:
+  name: reaction_diffusion_dimtime
+
+source:
+  config: configs/source_data/reaction_diffusion.yaml
+  scale1_root: generated/source/reaction_diffusion_scale1_only
+  full_eval_root: generated/source/reaction_diffusion_full_eval
+
+outputs:
+  window_scale1_root: generated/time/reaction_diffusion_scale1
+  window_full_eval_root: generated/time/reaction_diffusion_full_eval
+  augmented_root: generated/time_aug/reaction_diffusion_scale1_aug
+
+window:
+  horizons: [1, 2, 4, 8]
+  anchor_stride: 2
+
+augment:
+  materialize: false
+  scales: [1.0, 0.5, 2.0, 4.0]

@@ -1,0 +1,15 @@
+model:
+  name: CRNO2d
+  config_version: 1
+  config:
+    modes: 24
+    ini_channels: 32
+    n_layers: 3
+    n_res: 4
+    n_res_neck: 6
+    in_out_size: 64
+    latent_size: 64
+    size_ratio: 1.333333
+    in_channel_dim: 2
+    out_channel_dim: 4
+    use_bn: true

@@ -1,0 +1,90 @@
+task:
+  name: advection_scale_sample
+  family: advection
+  description: >
+    1D linear advection sample set for DimTime multi-horizon experiments.
+
+dataset:
+  output_root: generated/source/advection_scale_sample
+  train_size: 1536
+  test_size: 384
+  total_size: 1920
+  samples_per_scale: 320
+  split_seed: 2026
+  scale_values:
+    - 0.25
+    - 0.5
+    - 1.0
+    - 2.5
+    - 5.0
+    - 10.0
+
+scaling_rule:
+  coordinate_representation: physical_view_from_reference
+  base_scale: 1.0
+  geometry_scale_exponent: 0.0
+  time_scale_exponent: 1.0
+  parameter_scale:
+    beta: -1.0
+  invariant_group:
+    - beta_times_t_over_l
+
+generator:
+  backend: pdebench_nle
+  script: data_gen/PDEBench/pdebench/data_gen/data_gen_NLE/AdvectionEq/advection_multi_solution_Hydra.py
+  merge_script: data_gen/PDEBench/pdebench/data_gen/data_gen_NLE/Data_Merge.py
+  merge_type: advection
+  merge_dim: 1
+  save_subdir: ../save/dimtime_advection_scale_sample/
+
+physics:
+  nx: 256
+  xL: 0.0
+  xR: 1.0
+  ini_time: 0.0
+  fin_time: 2.0
+  dt_save: 0.02
+  beta: 1.0
+  CFL: 0.3
+  if_second_order: 1.0
+  show_steps: 100
+  if_rand_param: false
+  init_key: 2022
+
+generation:
+  numbers: 8
+
+raw_data:
+  kind: pdebench_1d
+  tensor_key: tensor
+  t_key: t-coordinate
+  x_key: x-coordinate
+  time_stride: 2
+  space_stride: 4
+  train_size_per_scale: 256
+  test_size_per_scale: 64
+  files:
+    - scale: 0.25
+      path: /data/ycsong/pdebench/1D/Advection/Train/1D_Advection_Sols_beta4.0.hdf5
+      params:
+        beta: 4.0
+    - scale: 0.5
+      path: /data/ycsong/pdebench/1D/Advection/Train/1D_Advection_Sols_beta2.0.hdf5
+      params:
+        beta: 2.0
+    - scale: 1.0
+      path: /data/ycsong/pdebench/1D/Advection/Train/1D_Advection_Sols_beta1.0.hdf5
+      params:
+        beta: 1.0
+    - scale: 2.5
+      path: /data/ycsong/pdebench/1D/Advection/Train/1D_Advection_Sols_beta0.4.hdf5
+      params:
+        beta: 0.4
+    - scale: 5.0
+      path: /data/ycsong/pdebench/1D/Advection/Train/1D_Advection_Sols_beta0.2.hdf5
+      params:
+        beta: 0.2
+    - scale: 10.0
+      path: /data/ycsong/pdebench/1D/Advection/Train/1D_Advection_Sols_beta0.1.hdf5
+      params:
+        beta: 0.1

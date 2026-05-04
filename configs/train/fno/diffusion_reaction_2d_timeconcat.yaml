@@ -1,0 +1,40 @@
+task:
+  name: diffusion_reaction_2d_timeconcat
+  dataset:
+    config: configs/source_data/diffusion_reaction_2d.yaml
+    root: generated/time/diffusion_reaction_2d_scale1
+    train_file: train.npz
+    test_file: test.npz
+    augment_on_the_fly: true
+    augment_scales: [1.0, 0.5, 2.0, 4.0]
+  model:
+    kind: timeconcat
+    name: FNO
+    config:
+      n_modes: 12
+      n_dim: 2
+      raw_in_channels: 2
+      raw_in_consts: 4
+      out_channels: 8
+      hidden_channels: 32
+      lifting_channels: 64
+      projection_channels: 64
+      n_layers: 4
+      pos_encoding: false
+      num_consts: 4
+  optimization:
+    batch_size: 256
+    lr: 1.0e-3
+    epochs: 300
+    weight_decay: 1.0e-6
+    train_loss: rel_l2
+    scheduler: plateau
+    scheduler_factor: 0.5
+    scheduler_patience: 6
+    min_lr: 1.0e-6
+    early_stopping_patience: 80
+    min_epochs: 10
+    grad_clip_norm: 1.0
+  io:
+    output_dir: runs/diffusion_reaction_2d/timeconcat_fno
+    tensorboard_image_every_epochs: 5

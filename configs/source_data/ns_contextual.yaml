@@ -1,0 +1,47 @@
+task:
+  name: torus_vis_force_source
+  family: torus_vis_force
+  param_keys: [mu]
+  target_field_channels: 1
+  description: >
+    TorusVisForce dataset imported from the fourierflow HDF5 file.
+
+dataset:
+  output_root: generated/source/ns_contextual
+  train_size: 1000
+  test_size: 200
+  total_size: 1200
+  samples_per_scale: 1200
+  split_seed: 2026
+  scale_values:
+    - 1.0
+
+scaling_rule:
+  coordinate_representation: physical_view_from_reference
+  base_scale: 1.0
+  geometry_scale_exponent: 0.0
+  time_scale_exponent: 1.0
+  field_scale_exponent: -1.0
+  force_scale_exponent: -2.0
+  input_channel_scale_exponents: [-1.0, -2.0]
+  parameter_scale:
+    mu: -1.0
+  invariant_group:
+    - omega_times_t
+    - nu_times_t
+    - force_times_t2
+
+raw_data:
+  kind: fourierflow_ns_contextual
+  path: /data/ycsong/data/ns_contextual/ns_random_forces_v0.h5
+  u_key: u
+  f_key: f
+  mu_key: mu
+  dt: 0.1
+  time_stride: 4
+  space_stride: 4
+  train_size_per_scale: 1000
+  test_size_per_scale: 200
+  files:
+    - scale: 1.0
+      path: /data/ycsong/data/ns_contextual/ns_random_forces_v0.h5

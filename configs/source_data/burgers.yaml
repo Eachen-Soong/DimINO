@@ -1,0 +1,93 @@
+task:
+  name: burgers_scale_sample
+  family: burgers
+  description: >
+    1D viscous Burgers sample set for DimTime multi-horizon experiments.
+
+dataset:
+  output_root: generated/source/burgers_scale_sample
+  train_size: 1536
+  test_size: 384
+  total_size: 1920
+  samples_per_scale: 320
+  split_seed: 2026
+  scale_values:
+    - 0.25
+    - 0.5
+    - 1.0
+    - 2.5
+    - 5.0
+    - 10.0
+
+scaling_rule:
+  coordinate_representation: physical_view_from_reference
+  base_scale: 1.0
+  geometry_scale_exponent: 0.0
+  time_scale_exponent: 1.0
+  field_scale_exponent: -1.0
+  parameter_scale:
+    epsilon: -1.0
+  invariant_group:
+    - u_times_t_over_l
+    - epsilon_times_t_over_l2
+
+generator:
+  backend: pdebench_nle
+  script: data_gen/PDEBench/pdebench/data_gen/data_gen_NLE/BurgersEq/burgers_multi_solution_Hydra.py
+  merge_script: data_gen/PDEBench/pdebench/data_gen/data_gen_NLE/Data_Merge.py
+  merge_type: burgers
+  merge_dim: 1
+  save_subdir: ../save/dimtime_burgers_scale_sample/
+
+physics:
+  nx: 256
+  xL: 0.0
+  xR: 1.0
+  ini_time: 0.0
+  fin_time: 2.0
+  dt_save: 0.02
+  epsilon: 1.0e-2
+  u_ref: 1.0
+  CFL: 0.25
+  if_second_order: 1.0
+  show_steps: 100
+  if_rand_param: false
+  init_key: 2022
+
+generation:
+  numbers: 8
+
+raw_data:
+  kind: pdebench_1d
+  tensor_key: tensor
+  t_key: t-coordinate
+  x_key: x-coordinate
+  time_stride: 2
+  space_stride: 4
+  train_size_per_scale: 256
+  test_size_per_scale: 64
+  files:
+    - scale: 0.25
+      path: /data/ycsong/pdebench/1D/Burgers/Train/1D_Burgers_Sols_Nu0.04.hdf5
+      params:
+        epsilon: 0.04
+    - scale: 0.5
+      path: /data/ycsong/pdebench/1D/Burgers/Train/1D_Burgers_Sols_Nu0.02.hdf5
+      params:
+        epsilon: 0.02
+    - scale: 1.0
+      path: /data/ycsong/pdebench/1D/Burgers/Train/1D_Burgers_Sols_Nu0.01.hdf5
+      params:
+        epsilon: 0.01
+    - scale: 2.5
+      path: /data/ycsong/pdebench/1D/Burgers/Train/1D_Burgers_Sols_Nu0.004.hdf5
+      params:
+        epsilon: 0.004
+    - scale: 5.0
+      path: /data/ycsong/pdebench/1D/Burgers/Train/1D_Burgers_Sols_Nu0.002.hdf5
+      params:
+        epsilon: 0.002
+    - scale: 10.0
+      path: /data/ycsong/pdebench/1D/Burgers/Train/1D_Burgers_Sols_Nu0.001.hdf5
+      params:
+        epsilon: 0.001

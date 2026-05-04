@@ -1,0 +1,16 @@
+model:
+  name: WNO_old2d
+  config_version: 1
+  config:
+    wavelet: db2
+    level: 1
+    uplifting_dim: 40
+    wavelet_layers: 4
+    grid_range_x: 1.0
+    grid_range_y: 1.0
+    omega: 8
+    padding: 1
+    in_out_size: 144
+    size_ratio: 1.333333
+    in_channel_dim: 2
+    out_channel_dim: 4

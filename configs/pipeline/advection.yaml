@@ -1,0 +1,20 @@
+task:
+  name: advection_dimtime
+
+source:
+  config: configs/source_data/advection.yaml
+  scale1_root: generated/source/advection_scale1_only
+  full_eval_root: generated/source/advection_full_eval
+
+outputs:
+  window_scale1_root: generated/time/advection_scale1
+  window_full_eval_root: generated/time/advection_full_eval
+  augmented_root: generated/time_aug/advection_scale1_aug
+
+window:
+  horizons: [1, 2, 4, 8]
+  anchor_stride: 2
+
+augment:
+  materialize: false
+  scales: [1.0, 0.5, 2.0, 4.0]

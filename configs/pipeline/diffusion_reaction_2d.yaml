@@ -1,0 +1,20 @@
+task:
+  name: diffusion_reaction_2d_prepare
+
+source:
+  config: configs/source_data/diffusion_reaction_2d.yaml
+  scale1_root: generated/source/diffusion_reaction_2d_scale1
+  full_eval_root: generated/source/diffusion_reaction_2d_full_eval
+
+outputs:
+  window_scale1_root: generated/time/diffusion_reaction_2d_scale1
+  window_full_eval_root: generated/time/diffusion_reaction_2d_full_eval
+  augmented_root: generated/time_aug/diffusion_reaction_2d_scale1_aug
+
+window:
+  horizons: [1, 2, 4, 8]
+  anchor_stride: 2
+
+augment:
+  materialize: false
+  scales: [1.0, 0.5, 2.0, 4.0]

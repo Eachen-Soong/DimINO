@@ -1,0 +1,14 @@
+model:
+  name: LSM_2D
+  config_version: 1
+  config:
+    in_dim: 2
+    out_dim: 4
+    pos_encoding: true
+    d_model: 64
+    num_basis: 12
+    num_token: 4
+    patch_size: [6, 6]
+    padding: [11, 11]
+    channel_mixing: ""
+    num_prod: 2

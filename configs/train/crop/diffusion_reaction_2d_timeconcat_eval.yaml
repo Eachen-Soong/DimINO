@@ -1,0 +1,29 @@
+task:
+  name: diffusion_reaction_2d_timeconcat_eval
+  dataset:
+    config: configs/source_data/diffusion_reaction_2d.yaml
+    root: generated/time/diffusion_reaction_2d_full_eval
+    train_file: train.npz
+    test_file: test.npz
+  model:
+    kind: timeconcat
+    name: FNO
+    config:
+      n_modes: 12
+      n_dim: 2
+      raw_in_channels: 2
+      raw_in_consts: 4
+      out_channels: 8
+      hidden_channels: 32
+      lifting_channels: 64
+      projection_channels: 64
+      n_layers: 4
+      pos_encoding: false
+      num_consts: 4
+  optimization:
+    batch_size: 256
+    lr: 1.0e-3
+    epochs: 300
+    weight_decay: 1.0e-6
+  io:
+    output_dir: runs/diffusion_reaction_2d/timeconcat_eval
