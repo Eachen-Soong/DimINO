@@ -150,7 +150,11 @@ def build_backbone(
     out_channels = int(payload.get("out_channels", payload.get("out_dim", 1)))
     in_channels = raw_in_channels + int(extra_in_channels)
 
-    if canonical_name == "CRNO2d":
+    if canonical_name == "FFNO":
+        payload["raw_in_channels"] = in_channels
+        payload["out_channels"] = out_channels
+        payload["n_dim"] = n_dim
+    elif canonical_name == "CRNO2d":
         payload["in_channel_dim"] = in_channels
         payload["out_channel_dim"] = out_channels
     elif canonical_name == "WNO2d":

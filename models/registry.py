@@ -11,6 +11,7 @@ PACKAGE_ROOT = __package__ or "models"
 
 MODEL_SPECS = {
     "FNO": {"module": f"{PACKAGE_ROOT}.configs.fno", "config_cls": "FNOConfig", "builder": "build_model"},
+    "FFNO": {"module": f"{PACKAGE_ROOT}.configs.ffno", "config_cls": "FFNOConfig", "builder": "build_model"},
     "LSM_2D": {"module": f"{PACKAGE_ROOT}.configs.lsm_2d", "config_cls": "LSM2DConfig", "builder": "build_model"},
     "CRNO2d": {"module": f"{PACKAGE_ROOT}.configs.crno2d", "config_cls": "CRNO2dConfig", "builder": "build_model"},
     "WNO2d": {"module": f"{PACKAGE_ROOT}.configs.wno2d", "config_cls": "WNO2dConfig", "builder": "build_model"},
@@ -20,6 +21,9 @@ MODEL_SPECS = {
 MODEL_ALIASES = {
     "FNO": "FNO",
     "DIMFNO": "FNO",
+    "FFNO": "FFNO",
+    "F_FNO": "FFNO",
+    "F-FFNO": "FFNO",
     "LSM": "LSM_2D",
     "LSM_2D": "LSM_2D",
     "CROP": "CRNO2d",

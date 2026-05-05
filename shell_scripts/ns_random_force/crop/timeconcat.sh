@@ -10,4 +10,4 @@ run_train_and_optional_eval \
   "timeconcat" \
   "configs/train/crop/ns_random_force_timeconcat.yaml" \
   "" \
-  "7"
+  "1"

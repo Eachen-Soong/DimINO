@@ -1,0 +1,42 @@
+task:
+  name: diffusion_reaction_2d_dimtime_no_aug
+  dataset:
+    config: configs/source_data/diffusion_reaction_2d.yaml
+    root: generated/time/diffusion_reaction_2d_scale1
+    train_file: train.npz
+    test_file: test.npz
+    augment_on_the_fly: false
+    augment_scales: []
+  model:
+    kind: dimtime
+    name: LSM
+    config:
+      pos_encoding: true
+      d_model: 64
+      num_basis: 12
+      num_token: 4
+      patch_size: [4, 4]
+      padding: [0, 0]
+      channel_mixing: ""
+      num_prod: 2
+    dimtime:
+      task_family: diffusion_reaction_2d
+      field_scale_exponent: 0.0
+      time_scale_exponent: 1.0
+      use_time_input: false
+  optimization:
+    batch_size: 32
+    lr: 1.0e-3
+    epochs: 300
+    weight_decay: 1.0e-6
+    train_loss: rel_l2
+    scheduler: plateau
+    scheduler_factor: 0.5
+    scheduler_patience: 6
+    min_lr: 1.0e-6
+    early_stopping_patience: 80
+    min_epochs: 10
+    grad_clip_norm: 1.0
+  io:
+    output_dir: runs/diffusion_reaction_2d/lsm/dimtime_no_aug
+    tensorboard_image_every_epochs: 5

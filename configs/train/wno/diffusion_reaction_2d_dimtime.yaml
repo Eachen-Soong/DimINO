@@ -27,7 +27,7 @@ task:
       time_scale_exponent: 1.0
       use_time_input: false
   optimization:
-    batch_size: 64
+    batch_size: 256
     lr: 1.0e-3
     epochs: 300
     weight_decay: 1.0e-6

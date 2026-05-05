@@ -1,0 +1,37 @@
+task:
+  name: ns_random_force_timeconcat_no_aug
+  dataset:
+    config: configs/source_data/ns_contextual.yaml
+    root: _generated/time/ns_random_force_scale1
+    train_file: train
+    test_file: test
+    augment_on_the_fly: false
+    augment_scales: []
+  model:
+    kind: timeconcat
+    name: LSM
+    config:
+      pos_encoding: true
+      d_model: 64
+      num_basis: 12
+      num_token: 4
+      patch_size: [8, 8]
+      padding: [0, 0]
+      channel_mixing: ""
+      num_prod: 2
+  optimization:
+    batch_size: 16
+    lr: 1.0e-3
+    epochs: 300
+    weight_decay: 1.0e-6
+    train_loss: rel_l2
+    scheduler: plateau
+    scheduler_factor: 0.5
+    scheduler_patience: 6
+    min_lr: 1.0e-6
+    early_stopping_patience: 80
+    min_epochs: 10
+    grad_clip_norm: 1.0
+  io:
+    output_dir: runs/ns_random_force/lsm/timeconcat_no_aug
+    tensorboard_image_every_epochs: 5

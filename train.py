@@ -469,6 +469,10 @@ def _infer_task_name(task_section: dict[str, Any]) -> str:
 
 
 def _resolve_run_root(task_section: dict[str, Any]) -> Path:
+    io_cfg = dict(task_section.get("io", {}))
+    explicit_output_dir = io_cfg.get("output_dir")
+    if explicit_output_dir:
+        return resolve_project_path(explicit_output_dir)
     task_name = _infer_task_name(task_section)
     model_name = _sanitize_run_fragment(str(task_section["model"]["name"]).strip().lower())
     method_name = _sanitize_run_fragment(str(task_section["model"]["kind"]))

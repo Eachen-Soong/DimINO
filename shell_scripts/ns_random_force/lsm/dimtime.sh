@@ -10,4 +10,4 @@ run_train_and_optional_eval \
   "dimtime" \
   "configs/train/lsm/ns_random_force_dimtime.yaml" \
   "" \
-  "6"
+  "4"

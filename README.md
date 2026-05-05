@@ -55,6 +55,101 @@
 
 更详细的数据说明见 [DATA_GENERATION.md](./DATA_GENERATION.md)。
 
+### `augment_on_the_fly` 真实在做什么
+
+这一点之前 README 说得不够清楚。当前默认训练并不是提前把所有 augmented view 落盘，而是：
+
+1. 磁盘上只准备一份 `generated/time/*_scale1` 的 base window dataset。
+2. `train.py` 里的 `build_dataset(...)` 读入这份 base dataset。
+3. 如果配置里有
+   - `augment_on_the_fly: true`
+   - `augment_scales: [1.0, 0.5, 2.0, 4.0]`
+   那么 `build_dataset(...)` 会把 base dataset 包一层 `OnTheFlyAugmentDataset`。
+4. 这层 wrapper 不会新建随机样本，而是把每个 base sample 扩展成多个固定 view：
+   - `__len__ = len(base) * len(augment_scales)`
+   - `base_index = index // len(augment_scales)`
+   - `scale = augment_scales[index % len(augment_scales)]`
+5. 取样时才根据这个 `scale` 现场构造对应 view，并返回给 DataLoader。
+
+也就是说，所谓 `on the fly` 的含义是“按取样时即时做 deterministic transform”，不是“每个 epoch 随机新造一批数据”。每个 epoch 看到的仍然是同一组有限的 expanded views，只是因为 `shuffle=True`，顺序会变。
+
+当前 `OnTheFlyAugmentDataset.__getitem__(...)` 会对同一个 base sample 做这些变换：
+
+- `x` 按 `input_channel_scale_exponents` 或 `field_scale_exponent` 缩放
+- `y` 按 `field_scale_exponent` 缩放
+- `delta_t`、`anchor_t`、`target_t` 按 `time_scale_exponent` 缩放
+- `params` 按任务里的 `parameter_scale` 缩放
+- `consts` 直接写成当前 view 的 `scale`
+- 同时补充 `view_scale`、`is_transformed` 等标记
+
+这和 [scripts/build_augmented_dataset.py](./scripts/build_augmented_dataset.py) 里 materialize augmentation 的数学操作是一致的，只是一个是在训练时即时做，一个是预先写回磁盘。
+
+### baseline 和 `DimTime` 为什么训练时长几乎一样
+
+当前仓库里，`baseline` 指的是 `TimeConcat`，不是“只用原始 `scale=1` 数据训练”的版本。
+
+`TimeConcat` 和 `DimTime` 的训练配置现在共享下面这些关键条件：
+
+- 同一个 `generated/time/*_scale1` 数据根目录
+- 同样的 `augment_on_the_fly: true`
+- 同样的 `augment_scales: [1.0, 0.5, 2.0, 4.0]`
+- 同样的 `batch_size`
+- 同样的 `epochs`
+- 同样数量的 train/test samples after expansion
+
+因此两者每个 epoch 的 batch 数几乎相同，optimizer step 数也相同。训练时长接近是预期行为，不代表 `DimTime` 没有做 canonicalization。
+
+两者真正的区别只在前向里：
+
+- `TimeConcat`
+  - 把 `delta_t` broadcast 成常数通道后直接送进 FNO
+- `DimTime`
+  - 先用 `consts[:, 0]` 里的 `scale` 把 `x` 和 `delta_t` 归一到 canonical scale
+  - backbone 在 canonical view 上预测
+  - 再把输出乘回物理尺度
+
+这些额外操作主要是逐元素乘除与少量通道拼接，和 FNO backbone 本身相比开销很小，所以 wall-clock time 往往仍然差不多。
+
+还需要特别说明一件事：`train.py` 现在是对 `train_set` 和 `test_set` 都调用同一个 `build_dataset(...)`。所以只要配置里开了 `augment_on_the_fly`，验证集也会被同样展开成多尺度 views，而不是只在训练集上展开。
+
+### 如果怀疑 augmentation 让效果变差
+
+现在仓库里已经补了一套不做 augmentation 的对照实验，目的就是直接回答这个问题。
+
+这组 `no_aug` 实验的设置是：
+
+- 仍然复用同一份 `generated/time/*_scale1` 训练集
+- 不生成新的 augmented dataset
+- 只是在训练配置里把
+  - `augment_on_the_fly: false`
+  - `augment_scales: []`
+  这样 `build_dataset(...)` 就会直接返回 base dataset，不再包 `OnTheFlyAugmentDataset`
+- STI / full-eval 仍然使用原来的 `*_eval.yaml`
+
+因此它是一个很干净的 ablation：
+
+- augment 版：同一份 base dataset + 在线多尺度 view 展开
+- no-aug 版：同一份 base dataset + 不做任何在线 view 展开
+
+当前 FNO 主实验都已提供对应脚本，例如：
+
+```bash
+bash shell_scripts/burgers/fno/timeconcat_no_aug.sh
+bash shell_scripts/burgers/fno/dimtime_no_aug.sh
+```
+
+批量运行全部 no-aug 对照实验：
+
+```bash
+bash shell_scripts/run_all_no_aug.sh
+```
+
+为了避免和原先 augment 实验混在一起，`no_aug` 结果会单独写到：
+
+```text
+runs/<dataset>/fno/<timeconcat_no_aug|dimtime_no_aug>/<timestamp>/
+```
+
 ## 当前实验的数据集 Setting
 
 目前仓库里实际整理好的实验数据线有五条：
