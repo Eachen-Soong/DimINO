@@ -10,4 +10,4 @@ run_train_and_optional_eval \
   "timeconcat_no_aug" \
   "configs/train/ffno/diffusion_reaction_2d_timeconcat_no_aug.yaml" \
   "configs/train/ffno/diffusion_reaction_2d_timeconcat_eval.yaml" \
-  "7"
+  "1"

@@ -17,7 +17,7 @@ from utils import ensure_project_imports, load_yaml, resolve_project_path, write
 
 ensure_project_imports()
 
-from train import NPZTimeDataset, build_model_from_task, collate_batch, run_model
+from train import build_dataset, build_model_from_task, collate_batch, run_model
 
 
 def inverse_output_scale(scale: float, field_scale_exponent: float) -> float:
@@ -52,7 +52,7 @@ def evaluate_checkpoint(task_config_path: Path, checkpoint_path: Path) -> dict[s
     base_scale = float(scaling_rule["base_scale"])
     field_scale_exponent = float(scaling_rule.get("field_scale_exponent", 0.0))
 
-    test_set = NPZTimeDataset(test_path)
+    test_set = build_dataset(test_path, task_cfg=task_section)
     loader = DataLoader(test_set, batch_size=256, shuffle=False, collate_fn=collate_batch)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -66,6 +66,7 @@ def evaluate_checkpoint(task_config_path: Path, checkpoint_path: Path) -> dict[s
     scales = []
     local_indices = []
     anchor_indices = []
+    horizon_indices = []
     delta_t = []
     with torch.no_grad():
         for batch in loader:
@@ -76,6 +77,8 @@ def evaluate_checkpoint(task_config_path: Path, checkpoint_path: Path) -> dict[s
             scales.append(batch["consts"][:, 0].detach().cpu().numpy())
             local_indices.append(batch["local_index"].detach().cpu().numpy())
             anchor_indices.append(batch["anchor_index"].detach().cpu().numpy())
+            if "horizon_index" in batch:
+                horizon_indices.append(batch["horizon_index"].detach().cpu().numpy())
             delta_t.append(batch["delta_t"].detach().cpu().numpy())
 
     pred_np = np.concatenate(preds, axis=0)
@@ -83,13 +86,19 @@ def evaluate_checkpoint(task_config_path: Path, checkpoint_path: Path) -> dict[s
     scale_np = np.concatenate(scales, axis=0)
     local_np = np.concatenate(local_indices, axis=0)
     anchor_np = np.concatenate(anchor_indices, axis=0)
+    horizon_np = np.concatenate(horizon_indices, axis=0) if horizon_indices else None
     delta_t_np = np.concatenate(delta_t, axis=0)
 
-    base_prediction_by_key: dict[tuple[int, int], np.ndarray] = {}
-    base_target_by_key: dict[tuple[int, int], np.ndarray] = {}
+    base_prediction_by_key: dict[tuple[int, ...], np.ndarray] = {}
+    base_target_by_key: dict[tuple[int, ...], np.ndarray] = {}
+    def sample_key(index: int) -> tuple[int, ...]:
+        if horizon_np is None:
+            return (int(local_np[index]), int(anchor_np[index]))
+        return (int(local_np[index]), int(anchor_np[index]), int(horizon_np[index]))
+
     for idx in range(pred_np.shape[0]):
         if abs(float(scale_np[idx]) - base_scale) < 1.0e-8:
-            key = (int(local_np[idx]), int(anchor_np[idx]))
+            key = sample_key(idx)
             base_prediction_by_key[key] = pred_np[idx]
             base_target_by_key[key] = target_np[idx]
 
@@ -102,7 +111,7 @@ def evaluate_checkpoint(task_config_path: Path, checkpoint_path: Path) -> dict[s
         for idx in range(pred_np.shape[0]):
             if abs(float(scale_np[idx]) - scale) >= 1.0e-8:
                 continue
-            key = (int(local_np[idx]), int(anchor_np[idx]))
+            key = sample_key(idx)
             if key not in base_prediction_by_key:
                 continue
             recovered_pred = inverse_factor * pred_np[idx]
@@ -130,7 +139,7 @@ def evaluate_checkpoint(task_config_path: Path, checkpoint_path: Path) -> dict[s
         "checkpoint_epoch": int(checkpoint_state.get("epoch", -1)),
         "base_scale": base_scale,
         "field_scale_exponent": field_scale_exponent,
-        "rule": "inverse-scale multi-horizon predictions at scale p and compare against base-scale predictions/targets for the same local trajectory and anchor",
+        "rule": "inverse-scale predictions at scale p and compare against base-scale predictions/targets for the same local trajectory, anchor, and queried horizon",
         "per_scale": per_scale,
     }
 

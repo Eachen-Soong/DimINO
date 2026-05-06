@@ -25,7 +25,7 @@ from utils import build_scheduler, build_train_loss, ensure_project_imports, loa
 
 ensure_project_imports()
 
-from DimTime.models.time_fno import build_model
+from models.time_fno import build_model
 from scripts.build_augmented_dataset import infer_param_keys, scale_params
 
 
@@ -66,6 +66,16 @@ class NPZTimeDataset(Dataset):
             field = np.transpose(field, (0, 3, 1, 2))
             return field.reshape(field.shape[0] * field.shape[1], field.shape[2], field.shape[3]).astype(np.float32)
         raise ValueError(f"Unsupported target field rank: {field.shape}")
+
+    @staticmethod
+    def _format_target_step(field: np.ndarray) -> np.ndarray:
+        if field.ndim == 1:
+            return field[None, ...].astype(np.float32)
+        if field.ndim == 2:
+            return field[None, ...].astype(np.float32)
+        if field.ndim == 3:
+            return np.transpose(field, (2, 0, 1)).astype(np.float32)
+        raise ValueError(f"Unsupported single-step target field rank: {field.shape}")
 
     def __len__(self) -> int:
         return int(self.x.shape[0])
@@ -134,7 +144,7 @@ class NPYDirectoryTimeDataset(Dataset):
 class OnTheFlyAugmentDataset(Dataset):
     def __init__(
         self,
-        base: NPZTimeDataset,
+        base: Dataset,
         *,
         augment_scales: list[float],
         task_config_path: Path,
@@ -195,12 +205,49 @@ class OnTheFlyAugmentDataset(Dataset):
         return item
 
 
+class SingleHorizonDataset(Dataset):
+    def __init__(self, base: Any) -> None:
+        self.base = base
+        if getattr(self.base, "delta_t", None) is None or np.ndim(self.base.delta_t) != 2:
+            raise ValueError("SingleHorizonDataset expects base.delta_t with shape [N, H].")
+        self.horizon_count = int(self.base.delta_t.shape[1])
+        if self.horizon_count <= 0:
+            raise ValueError("SingleHorizonDataset requires at least one horizon.")
+
+    def __len__(self) -> int:
+        return len(self.base) * self.horizon_count
+
+    def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
+        base_index = index // self.horizon_count
+        horizon_index = index % self.horizon_count
+        item = dict(self.base[base_index])
+
+        raw_target = np.asarray(self.base.y[base_index][horizon_index], dtype=np.float32)
+        raw_delta_t = float(np.asarray(self.base.delta_t[base_index][horizon_index], dtype=np.float32))
+        raw_target_t = float(np.asarray(self.base.target_t[base_index][horizon_index], dtype=np.float32))
+
+        item["y"] = torch.from_numpy(NPZTimeDataset._format_target_step(raw_target))
+        item["delta_t"] = torch.tensor([raw_delta_t], dtype=torch.float32)
+        item["target_t"] = torch.tensor([raw_target_t], dtype=torch.float32)
+        item["horizon_index"] = torch.tensor(horizon_index, dtype=torch.int64)
+        return item
+
+
 def collate_batch(items: list[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
     out: dict[str, list[torch.Tensor]] = {}
     for item in items:
         for key, value in item.items():
             out.setdefault(key, []).append(value)
     return {key: torch.stack(values, dim=0) for key, values in out.items()}
+
+
+def _normalize_target_mode(dataset_cfg: dict[str, Any]) -> str:
+    value = str(dataset_cfg.get("target_mode", "multi_horizon")).strip().lower()
+    return value.replace("-", "_")
+
+
+def _use_single_horizon_targets(dataset_cfg: dict[str, Any]) -> bool:
+    return _normalize_target_mode(dataset_cfg) in {"single_horizon", "per_horizon", "single"}
 
 
 def infer_feature_dims(dataset_path: Path) -> dict[str, int]:
@@ -255,6 +302,35 @@ def infer_scaling(dataset_config_path: Path) -> tuple[str, float, float]:
     return task_family, field_scale_exponent, time_scale_exponent
 
 
+def infer_reference_delta_t(train_path: Path) -> float:
+    dataset_root = train_path.parent
+    task_config_path = dataset_root / "task_config.yaml"
+    metadata_path = dataset_root / "metadata.yaml"
+    if task_config_path.exists() and metadata_path.exists():
+        task_cfg = load_yaml(task_config_path)
+        metadata = load_yaml(metadata_path)
+        physics = dict(task_cfg.get("physics", {}))
+        raw_data = dict(task_cfg.get("raw_data", {}))
+        scaling_rule = dict(task_cfg.get("scaling_rule", {}))
+        dimtime_meta = dict(metadata.get("dimtime", {}))
+        horizons = [int(x) for x in dimtime_meta.get("horizons", [])]
+        dt_save = float(physics.get("dt_save", 0.0))
+        time_stride = int(raw_data.get("time_stride", 1))
+        base_scale = float(scaling_rule.get("base_scale", 1.0))
+        time_scale_exponent = float(scaling_rule.get("time_scale_exponent", 1.0))
+        if dt_save > 0.0 and horizons:
+            return float(dt_save * time_stride * min(horizons) * (base_scale ** time_scale_exponent))
+
+    if train_path.is_dir():
+        delta_t = np.load(train_path / "delta_t.npy", mmap_mode="r")
+    else:
+        raw = np.load(train_path)
+        delta_t = raw["delta_t"]
+    if delta_t.ndim == 2:
+        return float(np.median(delta_t[:, 0]))
+    raise ValueError(f"Unable to infer reference delta_t from shape {delta_t.shape}.")
+
+
 def build_dataset(
     npz_path: Path,
     *,
@@ -265,6 +341,8 @@ def build_dataset(
     else:
         base = NPZTimeDataset(npz_path)
     dataset_cfg = dict(task_cfg["dataset"])
+    if _use_single_horizon_targets(dataset_cfg):
+        base = SingleHorizonDataset(base)
     augment_scales = [float(x) for x in dataset_cfg.get("augment_scales", [])]
     augment_on_the_fly = bool(dataset_cfg.get("augment_on_the_fly", False))
     if augment_on_the_fly and augment_scales:
@@ -273,7 +351,21 @@ def build_dataset(
     return base
 
 
-def prepare_model_config(task_cfg: dict[str, Any], feature_dims: dict[str, int]) -> tuple[dict[str, Any], dict[str, Any]]:
+def adapt_feature_dims(feature_dims: dict[str, int], task_cfg: dict[str, Any]) -> dict[str, int]:
+    adapted = dict(feature_dims)
+    dataset_cfg = dict(task_cfg["dataset"])
+    if _use_single_horizon_targets(dataset_cfg):
+        adapted["horizon_count"] = 1
+        adapted["out_channels"] = int(adapted["target_field_channels"])
+    return adapted
+
+
+def prepare_model_config(
+    task_cfg: dict[str, Any],
+    feature_dims: dict[str, int],
+    *,
+    train_path: Path | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     model_section = dict(task_cfg["model"])
     model_cfg = dict(model_section.get("config", {}))
     dim_cfg = dict(model_section.get("dimtime", {}))
@@ -294,25 +386,30 @@ def prepare_model_config(task_cfg: dict[str, Any], feature_dims: dict[str, int])
     dim_cfg["input_channel_scale_exponents"] = tuple(
         float(x) for x in scaling_rule.get("input_channel_scale_exponents", [])
     )
+    model_kind = str(model_section.get("kind", "")).strip().lower().replace("-", "").replace("_", "")
+    if model_kind == "dimtimesingle":
+        if train_path is None:
+            raise ValueError("prepare_model_config requires train_path for dimtime_single.")
+        dim_cfg["reference_delta_t"] = infer_reference_delta_t(train_path)
     return model_cfg, dim_cfg
 
 
 def build_model_from_task(task_cfg: dict[str, Any], train_path: Path) -> nn.Module:
-    feature_dims = infer_feature_dims(train_path)
+    feature_dims = adapt_feature_dims(infer_feature_dims(train_path), task_cfg)
     model_section = dict(task_cfg["model"])
     model_name = str(model_section["name"]).strip()
     canonical_name = str(model_name).strip().upper()
     if canonical_name != "FNO" and int(feature_dims["n_dim"]) != 2:
         raise ValueError(f"Only FNO supports 1D tasks; got model={model_name}, n_dim={feature_dims['n_dim']}.")
-    model_cfg, dim_cfg = prepare_model_config(task_cfg, feature_dims)
+    model_cfg, dim_cfg = prepare_model_config(task_cfg, feature_dims, train_path=train_path)
     return build_model(model_section["kind"], model_name, model_cfg, dimtime_config=dim_cfg)
 
 
 def run_model(model: nn.Module, batch: dict[str, torch.Tensor], model_kind: str) -> torch.Tensor:
-    key = str(model_kind).strip().lower()
+    key = str(model_kind).strip().lower().replace("-", "").replace("_", "")
     if key == "timeconcat":
         return model(batch["x"], delta_t=batch["delta_t"])
-    if key == "dimtime":
+    if key in {"dimtime", "dimtimesingle", "canonicalbaseline"}:
         return model(batch["x"], delta_t=batch["delta_t"], consts=batch["consts"])
     raise ValueError(f"Unsupported model kind: {model_kind}")
 
@@ -665,7 +762,7 @@ def train_one_task(task_config_path: Path, *, resume: Path | None = None) -> Pat
 
     train_path = resolve_project_path(dataset_cfg["root"]) / str(dataset_cfg["train_file"])
     test_path = resolve_project_path(dataset_cfg["root"]) / str(dataset_cfg["test_file"])
-    feature_dims = infer_feature_dims(train_path)
+    feature_dims = adapt_feature_dims(infer_feature_dims(train_path), task_section)
     train_set = build_dataset(train_path, task_cfg=task_section)
     test_set = build_dataset(test_path, task_cfg=task_section)
 

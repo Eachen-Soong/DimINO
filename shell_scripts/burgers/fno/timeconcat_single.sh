@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../../_common.sh"
+
+run_train_and_optional_eval \
+  "burgers" \
+  "fno" \
+  "timeconcat_single" \
+  "configs/train/fno/burgers_timeconcat_single.yaml" \
+  "configs/train/fno/burgers_timeconcat_single_eval.yaml" \
+  "2"

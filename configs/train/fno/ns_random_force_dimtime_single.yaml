@@ -1,0 +1,47 @@
+task:
+  name: ns_random_force_dimtime_single
+  dataset:
+    config: configs/source_data/ns_contextual.yaml
+    root: _generated/time/ns_random_force_scale1
+    train_file: train
+    test_file: test
+    target_mode: single_horizon
+    augment_on_the_fly: true
+    augment_scales: [1.0, 0.5, 2.0, 4.0]
+  model:
+    kind: dimtime_single
+    name: FNO
+    config:
+      n_modes: 16
+      n_dim: 2
+      raw_in_channels: 2
+      raw_in_consts: 1
+      out_channels: 1
+      hidden_channels: 32
+      lifting_channels: 64
+      projection_channels: 64
+      n_layers: 4
+      pos_encoding: false
+      num_consts: 1
+    dimtime:
+      task_family: torus_vis_force
+      field_scale_exponent: -1.0
+      time_scale_exponent: 1.0
+      input_channel_scale_exponents: [-1.0, -2.0]
+      use_time_input: false
+  optimization:
+    batch_size: 256
+    lr: 1.0e-3
+    epochs: 300
+    weight_decay: 1.0e-6
+    train_loss: rel_l2
+    scheduler: plateau
+    scheduler_factor: 0.5
+    scheduler_patience: 6
+    min_lr: 1.0e-6
+    early_stopping_patience: 80
+    min_epochs: 10
+    grad_clip_norm: 1.0
+  io:
+    output_dir: runs/ns_random_force/fno/dimtime_single
+    tensorboard_image_every_epochs: 5

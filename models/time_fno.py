@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from typing import Any, Mapping
 
 from einops import repeat
@@ -40,6 +40,7 @@ class DimTimeConfig:
     time_scale_exponent: float = 1.0
     use_time_input: bool = False
     input_channel_scale_exponents: tuple[float, ...] = ()
+    reference_delta_t: float = 1.0
 
 
 class SimilarityCharacteristicExtractor(nn.Module):
@@ -246,6 +247,71 @@ class DimTimeModel(nn.Module):
         return y_star * self._reshape_scale(output_scale, y_star.ndim)
 
 
+class CanonicalBaselineModel(DimTimeModel):
+    def __init__(
+        self,
+        model_name: str,
+        model_config: Mapping[str, Any] | None = None,
+        *,
+        dimtime_config: Mapping[str, Any] | DimTimeConfig | None = None,
+    ) -> None:
+        cfg = _normalize_dimtime_config(dimtime_config)
+        if cfg.use_time_input:
+            raise ValueError(
+                "CanonicalBaselineModel is defined without time concatenation; "
+                "set model.dimtime.use_time_input=false."
+            )
+        super().__init__(
+            model_name,
+            model_config,
+            dimtime_config=replace(cfg, use_time_input=False),
+        )
+
+
+class DimTimeSingleModel(DimTimeModel):
+    def __init__(
+        self,
+        model_name: str,
+        model_config: Mapping[str, Any] | None = None,
+        *,
+        dimtime_config: Mapping[str, Any] | DimTimeConfig | None = None,
+    ) -> None:
+        super().__init__(model_name, model_config, dimtime_config=dimtime_config)
+        cfg = _normalize_dimtime_config(dimtime_config)
+        self.reference_delta_t = float(cfg.reference_delta_t)
+        if self.reference_delta_t <= 0.0:
+            raise ValueError(f"DimTimeSingleModel requires positive reference_delta_t, got {self.reference_delta_t}.")
+        if abs(self.time_scale_exponent) < 1.0e-12:
+            raise ValueError("DimTimeSingleModel requires non-zero time_scale_exponent.")
+
+    def query_scale(self, delta_t: torch.Tensor) -> torch.Tensor:
+        ratio = delta_t / self.reference_delta_t
+        exponent = 1.0 / self.time_scale_exponent
+        return torch.pow(torch.clamp(ratio, min=1.0e-12), exponent)
+
+    def forward_canonical(
+        self,
+        x: torch.Tensor,
+        *,
+        delta_t: torch.Tensor,
+        consts: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        del consts
+        query_scale = self.query_scale(delta_t)
+        characteristic_scale = self.characteristic(x, consts=query_scale)
+        if characteristic_scale.ndim == 2 and characteristic_scale.shape[1] == 1:
+            x_star = x / torch.clamp(self._reshape_scale(characteristic_scale, x.ndim), min=1.0e-12)
+        else:
+            x_star = x / torch.clamp(self._reshape_channel_scale(characteristic_scale, x.ndim), min=1.0e-12)
+        delta_t_star = delta_t / torch.clamp(self.time_factor(query_scale), min=1.0e-12)
+        if self.use_time_input:
+            t_channels = broadcast_const_channels(delta_t_star, tuple(x_star.shape[2:]))
+            y_star = self.backbone(torch.cat([x_star, t_channels], dim=1))
+        else:
+            y_star = self.backbone(x_star)
+        return y_star, characteristic_scale
+
+
 def build_model(
     kind: str,
     model_name: str,
@@ -253,9 +319,13 @@ def build_model(
     *,
     dimtime_config: Mapping[str, Any] | DimTimeConfig | None = None,
 ) -> nn.Module:
-    key = str(kind).strip().lower()
+    key = str(kind).strip().lower().replace("-", "").replace("_", "")
     if key == "timeconcat":
         return TimeConcatModel(model_name, model_config)
     if key == "dimtime":
         return DimTimeModel(model_name, model_config, dimtime_config=dimtime_config)
+    if key == "dimtimesingle":
+        return DimTimeSingleModel(model_name, model_config, dimtime_config=dimtime_config)
+    if key == "canonicalbaseline":
+        return CanonicalBaselineModel(model_name, model_config, dimtime_config=dimtime_config)
     raise ValueError(f"Unsupported model kind: {kind}")

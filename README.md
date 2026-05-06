@@ -55,6 +55,74 @@
 
 更详细的数据说明见 [DATA_GENERATION.md](./DATA_GENERATION.md)。
 
+### 四种方法的数据流
+
+下面这张图把目前实际在跑的四种组合放在一起看：
+
+- 不用 `DimTime` + 不加 `DimAug` = `TimeConcat no_aug`
+- 不用 `DimTime` + 加 `DimAug` = `TimeConcat`
+- 用 `DimTime` + 不加 `DimAug` = `DimTime no_aug`
+- 用 `DimTime` + 加 `DimAug` = `DimTime`
+
+其中：
+
+- `DimAug` 对应训练配置里的 `augment_on_the_fly: true/false`
+- `DimTime` 对应模型配置里的 `kind: dimtime`，不用时就是 `kind: timeconcat`
+
+```mermaid
+flowchart TD
+    A[Raw PDEBench / fourierflow data] --> B[build_source_dataset.py<br/>统一成 source dataset]
+    B --> C[build_time_dataset.py<br/>切成 scale=1 time-window dataset]
+    B --> D[build_time_dataset.py<br/>切成 full_eval time-window dataset]
+    C --> E{训练时是否开启 DimAug?<br/>augment_on_the_fly}
+
+    E -->|No| F1[Base window dataset<br/>只保留 scale=1 view]
+    E -->|Yes| F2[OnTheFlyAugmentDataset<br/>按 scale 生成多视角 view<br/>x, y, delta_t, params, consts 同步缩放]
+
+    F1 --> G{模型是否使用 DimTime?<br/>model.kind}
+    F2 --> H{模型是否使用 DimTime?<br/>model.kind}
+
+    G -->|timeconcat| I1[TimeConcat no_aug<br/>x 与 delta_t 常数通道拼接<br/>直接送入 backbone]
+    G -->|dimtime| I2[DimTime no_aug<br/>先将 x 和 delta_t canonicalize<br/>再预测并 inverse-scale]
+
+    H -->|timeconcat| I3[TimeConcat 加 DimAug<br/>多尺度 augmented view<br/>x 与 delta_t 常数通道拼接]
+    H -->|dimtime| I4[DimTime 加 DimAug<br/>多尺度 augmented view<br/>canonicalize 后预测再 inverse-scale]
+
+    I1 --> J[train.py 训练 / 验证]
+    I2 --> J
+    I3 --> J
+    I4 --> J
+
+    D --> K[full_eval / STI evaluation<br/>verify_sti.py]
+    J --> K
+```
+
+如果拆开看，这四条线分别是：
+
+```mermaid
+flowchart LR
+    A1[scale=1 window dataset] --> B1[不做 augmentation]
+    B1 --> C1[TimeConcat<br/>delta_t 作为显式条件通道]
+```
+
+```mermaid
+flowchart LR
+    A2[scale=1 window dataset] --> B2[不做 augmentation]
+    B2 --> C2[DimTime<br/>先 canonicalize 再 inverse-scale]
+```
+
+```mermaid
+flowchart LR
+    A3[scale=1 window dataset] --> B3[OnTheFlyAugmentDataset<br/>展开为 0.5 / 1 / 2 / 4 等多尺度 view]
+    B3 --> C3[TimeConcat<br/>直接学习不同 physical view]
+```
+
+```mermaid
+flowchart LR
+    A4[scale=1 window dataset] --> B4[OnTheFlyAugmentDataset<br/>展开为 0.5 / 1 / 2 / 4 等多尺度 view]
+    B4 --> C4[DimTime<br/>把不同 physical view 先拉回 canonical view 再预测]
+```
+
 ### `augment_on_the_fly` 真实在做什么
 
 这一点之前 README 说得不够清楚。当前默认训练并不是提前把所有 augmented view 落盘，而是：
@@ -86,9 +154,13 @@
 
 ### baseline 和 `DimTime` 为什么训练时长几乎一样
 
-当前仓库里，`baseline` 指的是 `TimeConcat`，不是“只用原始 `scale=1` 数据训练”的版本。
+当前仓库里有三种相关线：
 
-`TimeConcat` 和 `DimTime` 的训练配置现在共享下面这些关键条件：
+- `TimeConcat`
+- `DimTime`
+- `Canonical baseline`
+
+三者的训练配置现在共享下面这些关键条件：
 
 - 同一个 `generated/time/*_scale1` 数据根目录
 - 同样的 `augment_on_the_fly: true`
@@ -97,7 +169,7 @@
 - 同样的 `epochs`
 - 同样数量的 train/test samples after expansion
 
-因此两者每个 epoch 的 batch 数几乎相同，optimizer step 数也相同。训练时长接近是预期行为，不代表 `DimTime` 没有做 canonicalization。
+因此它们每个 epoch 的 batch 数几乎相同，optimizer step 数也相同。训练时长接近是预期行为，不代表 `DimTime` 没有做 canonicalization。
 
 两者真正的区别只在前向里：
 
@@ -107,6 +179,10 @@
   - 先用 `consts[:, 0]` 里的 `scale` 把 `x` 和 `delta_t` 归一到 canonical scale
   - backbone 在 canonical view 上预测
   - 再把输出乘回物理尺度
+- `Canonical baseline`
+  - 先用 `consts[:, 0]` 里的 `scale` 把 `x` 和 `delta_t` 归一到 canonical scale
+  - backbone 只吃 canonicalized `x*`
+  - 不做 time concat
 
 这些额外操作主要是逐元素乘除与少量通道拼接，和 FNO backbone 本身相比开销很小，所以 wall-clock time 往往仍然差不多。
 

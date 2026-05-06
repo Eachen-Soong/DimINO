@@ -77,3 +77,44 @@ run_train_and_optional_eval() {
       --output "runs/${dataset_name}/${model_name}/${mode_name}/latest/scaling_eval.yaml")
   fi
 }
+
+run_compare_checkpoints() {
+  local checkpoint_a="$1"
+  local checkpoint_b="$2"
+  local output_path="$3"
+  local label_a="${4:-}"
+  local label_b="${5:-}"
+  local horizon="${6:-}"
+  local sample_index="${7:-0}"
+  local show_errors="${8:-1}"
+
+  local output_dir
+  output_dir="$(dirname "${output_path}")"
+  mkdir -p "${PROJECT_ROOT}/${output_dir}"
+
+  local cmd=(
+    "${PYTHON_BIN}" scripts/compare_checkpoints.py
+    --checkpoint-a "${checkpoint_a}"
+    --checkpoint-b "${checkpoint_b}"
+    --output "${output_path}"
+    --sample-index "${sample_index}"
+  )
+
+  if [[ -n "${label_a}" ]]; then
+    cmd+=(--label-a "${label_a}")
+  fi
+  if [[ -n "${label_b}" ]]; then
+    cmd+=(--label-b "${label_b}")
+  fi
+  if [[ -n "${horizon}" ]]; then
+    cmd+=(--horizon "${horizon}")
+  fi
+
+  case "${show_errors}" in
+    0|false|FALSE|no|NO)
+      cmd+=(--hide-errors)
+      ;;
+  esac
+
+  (cd "${PROJECT_ROOT}" && "${cmd[@]}")
+}
